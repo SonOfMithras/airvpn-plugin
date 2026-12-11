@@ -1,6 +1,6 @@
-# AirVPN Bluetit (`SoM/airvpn-bluetit`)
+# AirVPN Bluetit (`SoM/airvpn-bluetit`, `v1.1.0`, Plugin API 60)
 
-A native Noctalia v5 (`plugin_api = 47`) plugin for controlling **AirVPN Suite (Bluetit + Goldcrest)**: monitor live tunnel throughput, pick AirVPN servers or countries, pin favorites, toggle standalone Network Lock, and restart `bluetit.service` directly from Noctalia.
+A native Noctalia v5.7 (`plugin_api = 60`) plugin for controlling **AirVPN Suite (Bluetit + Goldcrest)**: monitor live tunnel throughput and server ping, pick AirVPN servers or countries, pin favorites, toggle standalone Network Lock, and restart `bluetit.service` directly from Noctalia.
 
 ## Features
 

@@ -48,6 +48,8 @@ local serverSort = "score" -- "score" | "load" | "users" | "bw" | "name"
 local serverAsc = true
 local countrySort = "servers" -- "servers" | "load" | "bw" | "name"
 local countryAsc = false
+local sampleIntervalMs = tonumber(S.cfg("interval_ms", 3000)) or 3000
+local hoverSampleIdx = nil -- hovered sample index on hero throughput graph
 
 local armed = nil -- { key = string, at = number }
 
@@ -97,20 +99,24 @@ local function headerBar(vis)
             ui.label({ text = vis.label, fontSize = S.F_MINI, fontWeight = "bold", color = vis.color }),
         }),
         ui.spacer(),
-        -- Protocol selector pills (WireGuard / OpenVPN)
-        ui.button({
-            key = "proto-wg-" .. (wgActive and "on" or "off"),
-            text = "WireGuard",
-            controlSize = "sm",
-            variant = wgActive and "secondary" or "ghost",
-            onClick = function() S.sendCmd("set_vpn_type", { vpn_type = "wireguard" }) end,
-        }),
-        ui.button({
-            key = "proto-ovpn-" .. (not wgActive and "on" or "off"),
-            text = "OpenVPN",
-            controlSize = "sm",
-            variant = (not wgActive) and "secondary" or "ghost",
-            onClick = function() S.sendCmd("set_vpn_type", { vpn_type = "openvpn" }) end,
+        -- Spaced protocol selector pills (WireGuard / OpenVPN) with centered text
+        ui.row({ key = "proto-row", gap = S.XS, align = "center" }, {
+            ui.button({
+                key = "proto-wg-" .. (wgActive and "on" or "off"),
+                text = "WireGuard",
+                controlSize = "sm",
+                contentAlign = "center",
+                variant = wgActive and "secondary" or "outline",
+                onClick = function() S.sendCmd("set_vpn_type", { vpn_type = "wireguard" }) end,
+            }),
+            ui.button({
+                key = "proto-ovpn-" .. (not wgActive and "on" or "off"),
+                text = "OpenVPN",
+                controlSize = "sm",
+                contentAlign = "center",
+                variant = (not wgActive) and "secondary" or "outline",
+                onClick = function() S.sendCmd("set_vpn_type", { vpn_type = "openvpn" }) end,
+            }),
         }),
         ui.button({
             key = "hdr-refresh",
@@ -277,6 +283,9 @@ local function heroCard()
         if snap.server_country and snap.server_country ~= "" then table.insert(locLine, snap.server_country) end
         if snap.vpn_type and snap.vpn_type ~= "" then table.insert(locLine, snap.vpn_type) end
         if snap.cipher and snap.cipher ~= "" then table.insert(locLine, snap.cipher) end
+        if snap.ping_ms and tonumber(snap.ping_ms) and tonumber(snap.ping_ms) > 0 then
+            table.insert(locLine, tostring(snap.ping_ms) .. " ms")
+        end
 
         local endpoint = snap.server_ip or "–"
         if snap.server_port and snap.server_port ~= "" then
@@ -360,13 +369,41 @@ local function heroCard()
                 height = 36,
                 lineWidth = 1.5,
                 fillOpacity = 0.15,
+                onPointerMove = function(normX, _normY)
+                    local pts = hist.raw_down or hist.down or {}
+                    if #pts == 0 then return end
+                    local x = tonumber(normX) or 0
+                    local idx = (#pts <= 1) and 1 or math.clamp(math.floor(x * (#pts - 1) + 1.5), 1, #pts)
+                    if hoverSampleIdx ~= idx then
+                        hoverSampleIdx = idx
+                        render()
+                    end
+                end,
+                onPointerLeave = function()
+                    if hoverSampleIdx ~= nil then
+                        hoverSampleIdx = nil
+                        render()
+                    end
+                end,
             }),
-            ui.row({ gap = S.MD, align = "center" }, {
-                statPill(tr("ui.download"), "↓ " .. S.formatRate(snap.rate_in_bps) .. " (" .. (snap.bytes_in_str or "0 B") .. ")", "primary"),
-                statPill(tr("ui.upload"), "↑ " .. S.formatRate(snap.rate_out_bps) .. " (" .. (snap.bytes_out_str or "0 B") .. ")", "secondary"),
-                statPill(tr("ui.endpoint"), endpoint),
-                statPill(tr("ui.conn_time"), (snap.conn_time ~= "" and snap.conn_time) or "00:00:00"),
-            }),
+            ui.row({ gap = S.MD, align = "center" }, (function()
+                local rawD = hist.raw_down or {}
+                local rawU = hist.raw_up or {}
+                local downStr = "↓ " .. S.formatRate(snap.rate_in_bps) .. " (" .. (snap.bytes_in_str or "0 B") .. ")"
+                local upStr = "↑ " .. S.formatRate(snap.rate_out_bps) .. " (" .. (snap.bytes_out_str or "0 B") .. ")"
+                if hoverSampleIdx and #rawD > 0 then
+                    local idx = math.clamp(hoverSampleIdx, 1, #rawD)
+                    local ago = S.formatAgo(#rawD - idx, sampleIntervalMs)
+                    downStr = "↓ " .. S.formatRate(rawD[idx] or 0) .. " (" .. ago .. ")"
+                    upStr = "↑ " .. S.formatRate(rawU[idx] or 0) .. " (" .. ago .. ")"
+                end
+                return {
+                    statPill(tr("ui.download"), downStr, "primary"),
+                    statPill(tr("ui.upload"), upStr, "secondary"),
+                    statPill(tr("ui.endpoint"), endpoint),
+                    statPill(tr("ui.conn_time"), (snap.conn_time ~= "" and snap.conn_time) or "00:00:00"),
+                }
+            end)()),
         })
     end
 
@@ -396,9 +433,9 @@ local function heroCard()
             table.insert(nlControls, ui.button({
                 key = "nl-" .. m.id .. (active and "-on" or ""),
                 text = m.label,
-                fontSize = S.F_MINI,
-                height = 22,
-                variant = active and "secondary" or "ghost",
+                controlSize = "sm",
+                contentAlign = "center",
+                variant = active and "secondary" or "outline",
                 onClick = function() S.sendCmd("netlock", { mode = m.id }) end,
             }))
         end
@@ -427,7 +464,7 @@ local function heroCard()
                 onClick = function() S.sendCmd("quick_connect") end,
             }),
         }),
-        #nlControls > 0 and ui.row({ gap = S.XS, align = "center" }, nlControls) or ui.spacer(),
+        #nlControls > 0 and ui.row({ gap = S.SM, align = "center" }, nlControls) or ui.spacer(),
     })
 end
 
@@ -444,7 +481,8 @@ local function tabToolbar()
             text = label,
             glyph = glyph,
             controlSize = "sm",
-            variant = active and "secondary" or "ghost",
+            contentAlign = "center",
+            variant = active and "secondary" or "outline",
             onClick = function()
                 activeTab = id
                 armed = nil
@@ -453,7 +491,7 @@ local function tabToolbar()
         })
     end
 
-    local row1 = ui.row({ gap = S.XS, align = "center" }, {
+    local row1 = ui.row({ gap = S.SM, align = "center" }, {
         tabBtn("servers", tr("ui.tab_servers") .. " (" .. tostring(#(catalog.servers or {})) .. ")", "shield-check"),
         tabBtn("countries", tr("ui.tab_countries") .. " (" .. tostring(#(catalog.countries or {})) .. ")", "world"),
         tabBtn("favorites", tr("ui.tab_favorites") .. (favCount > 0 and (" (" .. tostring(favCount) .. ")") or ""), "star"),
@@ -878,12 +916,11 @@ local function serviceManagementTab()
                 ui.column({ gap = 2, flexGrow = 1 }, {
                     ui.label({ text = "bluetit.service", fontSize = S.F_BODY, fontWeight = "bold" }),
                     ui.label({
-                        text = string.format(
-                            "systemd: %s (%s) · D-Bus: %s",
-                            isActive and "active" or "inactive",
-                            isEnabled and "enabled" or "disabled",
-                            dState
-                        ),
+                        text = tr("ui.systemd_status_fmt", {
+                            active = isActive and tr("ui.systemd_active") or tr("ui.systemd_inactive"),
+                            enabled = isEnabled and tr("ui.systemd_enabled") or tr("ui.systemd_disabled"),
+                            dbus = dState,
+                        }),
                         fontSize = S.F_MINI,
                         color = "on_surface_variant",
                     }),
@@ -1033,7 +1070,7 @@ function render()
         if #rows == 0 then
             table.insert(rows, ui.row({ padding = S.MD }, {
                 ui.label({
-                    text = "Click the ★ icon on any server or country row to pin it here and on your desktop widget.",
+                    text = tr("ui.favorites_empty"),
                     color = "on_surface_variant",
                 }),
             }))
@@ -1075,6 +1112,7 @@ end
 
 function onClose()
     isOpen = false
+    hoverSampleIdx = nil
 end
 
 noctalia.state.watch("snapshot", function() render() end)

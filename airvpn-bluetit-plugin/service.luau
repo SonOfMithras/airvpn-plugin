@@ -28,11 +28,13 @@ local catalogLoadedLive = false
 local lastVpnState = nil
 local lastServerName = ""
 
-local history = { down = {}, up = {}, peak_bps = MIN_GRAPH_PEAK_BPS }
+local history = { down = {}, up = {}, raw_down = {}, raw_up = {}, peak_bps = MIN_GRAPH_PEAK_BPS }
 local savedHist = noctalia.state.get("history")
 if type(savedHist) == "table" then
     history.down = savedHist.down or {}
     history.up = savedHist.up or {}
+    history.raw_down = savedHist.raw_down or {}
+    history.raw_up = savedHist.raw_up or {}
     history.peak_bps = tonumber(savedHist.peak_bps) or MIN_GRAPH_PEAK_BPS
 end
 
@@ -123,9 +125,10 @@ local function runHelper(args, callback)
     end)
 end
 
--- Maintain normalized 0..1 history arrays rescaled dynamically when peak grows.
-local rawDownBps = {}
-local rawUpBps = {}
+-- Maintain normalized 0..1 history arrays rescaled dynamically when peak grows,
+-- plus raw bps samples for interactive ui.graph pointer hover scrubbing.
+local rawDownBps = history.raw_down
+local rawUpBps = history.raw_up
 
 local function pushThroughput(downBps, upBps)
     table.insert(rawDownBps, math.max(0, tonumber(downBps) or 0))
@@ -147,6 +150,8 @@ local function pushThroughput(downBps, upBps)
     end
     history.down = normDown
     history.up = normUp
+    history.raw_down = rawDownBps
+    history.raw_up = rawUpBps
     history.peak_bps = peak
     noctalia.state.set("history", history)
 end
@@ -168,15 +173,27 @@ local function pollStatus(afterCallback)
             pushThroughput(snap.rate_in_bps or 0, snap.rate_out_bps or 0)
             noctalia.state.set("snapshot", noctalia.json.encode(snap))
 
-            -- Emit state-transition desktop notifications when enabled
+            -- Emit API Level 56 interactive state-transition notifications when enabled
             local newState = snap.vpn_state
             local newServer = snap.server_name or ""
             if lastVpnState ~= nil and shouldNotify() then
                 if newState == "connected" and (lastVpnState ~= "connected" or (newServer ~= "" and newServer ~= lastServerName)) then
                     local target = newServer ~= "" and (newServer .. (snap.server_country ~= "" and (" (" .. snap.server_country .. ")") or "")) or "AirVPN"
-                    noctalia.notify(tr("plugin_name"), tr("ui.notify_connected", { target = target }))
+                    noctalia.notify(tr("plugin_name"), tr("ui.notify_connected", { target = target }), {
+                        actions = {
+                            { id = "default", label = tr("ui.action_open_panel") },
+                            { id = "disconnect", label = tr("ui.action_disconnect") },
+                        },
+                        onAction = "onNotifyAction",
+                    })
                 elseif newState == "disconnected" and (lastVpnState == "connected" or lastVpnState == "paused") then
-                    noctalia.notify(tr("plugin_name"), tr("ui.notify_disconnected"))
+                    noctalia.notify(tr("plugin_name"), tr("ui.notify_disconnected"), {
+                        actions = {
+                            { id = "default", label = tr("ui.action_open_panel") },
+                            { id = "quick_connect", label = tr("ui.action_quick_connect") },
+                        },
+                        onAction = "onNotifyAction",
+                    })
                 end
             end
             lastVpnState = newState
@@ -235,7 +252,13 @@ local function reportResult(res, successToast)
     else
         local errMsg = (type(res) == "table" and res.error) or "Operation failed"
         noctalia.state.set("last_err", tostring(errMsg))
-        noctalia.notifyError(tr("plugin_name"), tostring(errMsg))
+        noctalia.notifyError(tr("plugin_name"), tostring(errMsg), {
+            actions = {
+                { id = "default", label = tr("ui.action_open_panel") },
+                { id = "restart_bluetit", label = tr("ui.action_restart_bluetit") },
+            },
+            onAction = "onNotifyAction",
+        })
     end
     pollStatus()
 end
@@ -364,6 +387,29 @@ local intervalMs = math.clamp(math.floor(tonumber(S.cfg("interval_ms", 3000)) or
 noctalia.setUpdateInterval(intervalMs)
 
 function update()
+    pollStatus()
+end
+
+-- API Level 56: Handle action button clicks on desktop notification toasts
+function onNotifyAction(actionId, _context)
+    if actionId == "default" then
+        noctalia.togglePanel(S.PANEL_ID)
+    elseif actionId == "disconnect" then
+        doSimpleAction("disconnect", tr("ui.state_disconnecting"), nil)
+    elseif actionId == "quick_connect" then
+        doConnect("quick", "")
+    elseif actionId == "restart_bluetit" then
+        doServiceAction("restart")
+    end
+end
+
+-- API Level 48: Immediately check tunnel & Bluetit gateway state on wake from sleep
+function onSuspend()
+    pollInFlight = false
+end
+
+function onResume()
+    pollInFlight = false
     pollStatus()
 end
 

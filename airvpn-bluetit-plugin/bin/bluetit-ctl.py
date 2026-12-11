@@ -57,15 +57,32 @@ COUNTRY_ISO_FALLBACK: Dict[str, str] = {
 }
 
 
-def lock_path() -> str:
-    return f"/tmp/noctalia-airvpn-bluetit-{os.getuid()}.lock"
+def runtime_dir(data_dir: Optional[str] = None) -> Path:
+    """Return a private 0700 runtime directory (XDG_RUNTIME_DIR preferred over world-writable /tmp)."""
+    xdg_rt = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if xdg_rt and os.path.isdir(xdg_rt):
+        base = Path(xdg_rt) / "noctalia-airvpn-bluetit"
+    elif data_dir:
+        base = Path(data_dir) / "runtime"
+    else:
+        run_user = Path(f"/run/user/{os.getuid()}")
+        base = (run_user if run_user.is_dir() else Path("/tmp")) / f"noctalia-airvpn-bluetit-{os.getuid()}"
+    try:
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return base
 
 
-def net_sample_path() -> Path:
-    return Path(f"/tmp/noctalia-airvpn-bluetit-{os.getuid()}-net.json")
+def lock_path(data_dir: Optional[str] = None) -> str:
+    return str(runtime_dir(data_dir) / "goldcrest.lock")
 
 
-def sample_tun_stats() -> Optional[Dict[str, Any]]:
+def net_sample_path(data_dir: Optional[str] = None) -> Path:
+    return runtime_dir(data_dir) / "net-sample.json"
+
+
+def sample_tun_stats(data_dir: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Read kernel rx/tx byte counters from tun0/avpn0 for real-time WireGuard/OpenVPN rates."""
     net_root = Path("/sys/class/net")
     iface_dir: Optional[Path] = None
@@ -86,7 +103,7 @@ def sample_tun_stats() -> Optional[Dict[str, Any]]:
     now = time.time()
     rate_in_bps = 0.0
     rate_out_bps = 0.0
-    spath = net_sample_path()
+    spath = net_sample_path(data_dir)
     if spath.is_file():
         try:
             prev = json.loads(spath.read_text(encoding="utf-8"))
@@ -144,10 +161,12 @@ def run_cmd(argv: List[str], timeout: float = 8.0) -> Tuple[int, str, str]:
         return 1, "", str(exc)
 
 
-def run_goldcrest(args: List[str], timeout: float = 12.0) -> Tuple[int, str, str]:
+def run_goldcrest(args: List[str], timeout: float = 12.0, data_dir: Optional[str] = None) -> Tuple[int, str, str]:
     """Execute goldcrest while holding an exclusive per-user D-Bus client lock."""
-    lpath = lock_path()
-    with open(lpath, "w", encoding="utf-8") as lock_file:
+    lpath = lock_path(data_dir)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(lpath, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             return run_cmd(["goldcrest"] + args, timeout=timeout)
@@ -249,25 +268,35 @@ def load_cached_iso_map(data_dir: Optional[str]) -> Dict[str, str]:
     return mapping
 
 
-def inspect_systemd_bluetit() -> Tuple[bool, bool, str]:
-    """Return (is_active, is_enabled, recent_log_hint) for bluetit.service."""
-    rc_act, out_act, _ = run_cmd(["systemctl", "is-active", "bluetit.service"], timeout=3.0)
-    is_active = rc_act == 0 and out_act.strip() == "active"
-
-    rc_en, out_en, _ = run_cmd(["systemctl", "is-enabled", "bluetit.service"], timeout=3.0)
-    is_enabled = rc_en == 0 and out_en.strip().startswith("enabled")
-
+def fetch_bluetit_log_hint() -> str:
+    """Query recent systemd status lines only when Bluetit is inactive or D-Bus fails."""
     _, out_stat, _ = run_cmd(
         ["systemctl", "status", "bluetit.service", "--no-pager", "-n", "6"],
         timeout=3.0,
     )
-    hint = ""
     for line in reversed(out_stat.splitlines()):
         stripped = line.strip()
         if "bluetit[" in stripped:
-            msg = stripped.split("]:", 1)[-1].strip() if "]:" in stripped else stripped
-            hint = msg
-            break
+            return stripped.split("]:", 1)[-1].strip() if "]:" in stripped else stripped
+    return ""
+
+
+def inspect_systemd_bluetit() -> Tuple[bool, bool, str]:
+    """Single-call `systemctl show` fast-path (avoids 3 subprocesses + journald scan on healthy polls)."""
+    rc, out, _ = run_cmd(
+        ["systemctl", "show", "bluetit.service", "--property=ActiveState,UnitFileState"],
+        timeout=3.0,
+    )
+    props: Dict[str, str] = {}
+    if rc == 0 and out:
+        for line in out.splitlines():
+            k, sep, v = line.partition("=")
+            if sep:
+                props[k.strip()] = v.strip()
+
+    is_active = props.get("ActiveState") == "active"
+    is_enabled = props.get("UnitFileState", "").startswith("enabled")
+    hint = "" if is_active else fetch_bluetit_log_hint()
     return is_active, is_enabled, hint
 
 
@@ -419,10 +448,13 @@ def cmd_status(data_dir: Optional[str]) -> Dict[str, Any]:
     if not is_active:
         return res
 
-    rc, out, err = run_goldcrest(["--bluetit-status"], timeout=4.5)
+    rc, out, err = run_goldcrest(["--bluetit-status"], timeout=4.5, data_dir=data_dir)
     combined = (out + "\n" + err).strip()
 
     if "org.airvpn.server is not available" in combined or "DBusConnectorException" in combined:
+        if not log_hint:
+            log_hint = fetch_bluetit_log_hint()
+            res["daemon_detail"] = log_hint
         if "waiting for network gateway" in log_hint.lower():
             res["daemon_state"] = "waiting_network"
         else:
@@ -481,7 +513,7 @@ def cmd_status(data_dir: Optional[str]) -> Dict[str, Any]:
     if res["vpn_state"] in ("connected", "paused"):
         parse_stats_into(combined, res, iso_map)
         # Supplement WireGuard's periodic stats with live kernel tun0 counters
-        tun = sample_tun_stats()
+        tun = sample_tun_stats(data_dir)
         if tun is not None:
             if res["rate_in_bps"] <= 0 and tun["rate_in_bps"] > 0:
                 res["rate_in_bps"] = tun["rate_in_bps"]
@@ -495,7 +527,7 @@ def cmd_status(data_dir: Optional[str]) -> Dict[str, Any]:
                 res["bytes_out_str"] = format_bytes_human(tun["tx_bytes"])
     else:
         try:
-            net_sample_path().unlink(missing_ok=True)
+            net_sample_path(data_dir).unlink(missing_ok=True)
         except OSError:
             pass
 
@@ -612,7 +644,7 @@ def parse_server_metric_table(raw: str) -> Tuple[str, List[Dict[str, str]]]:
 def cmd_catalog(data_dir: Optional[str]) -> Dict[str, Any]:
     cache_path = Path(data_dir) / "catalog_cache.json" if data_dir else None
 
-    rc_c, out_c, err_c = run_goldcrest(["--air-list", "--air-country", "all"], timeout=15.0)
+    rc_c, out_c, err_c = run_goldcrest(["--air-list", "--air-country", "all"], timeout=15.0, data_dir=data_dir)
     countries = parse_country_table(out_c + "\n" + err_c) if (rc_c == 0 or out_c) else []
 
     iso_map = dict(COUNTRY_ISO_FALLBACK)
@@ -628,6 +660,7 @@ def cmd_catalog(data_dir: Optional[str]) -> Dict[str, Any]:
         rc_s, out_s, err_s = run_goldcrest(
             ["--air-list", "--air-server", "earth", "--air-sort", sort_key],
             timeout=15.0,
+            data_dir=data_dir,
         )
         if not (rc_s == 0 or out_s):
             last_err_raw = err_s or out_s
@@ -756,12 +789,13 @@ def cmd_connect(args: argparse.Namespace) -> Dict[str, Any]:
             or "is connected to VPN" in text
         )
 
-    st_rc, st_out, st_err = run_goldcrest(["--bluetit-status"], timeout=4.5)
+    data_dir = args.data_dir or None
+    st_rc, st_out, st_err = run_goldcrest(["--bluetit-status"], timeout=4.5, data_dir=data_dir)
     if st_rc == 0 and bluetit_has_session(st_out + "\n" + st_err):
-        run_goldcrest(["--disconnect"], timeout=12.0)
+        run_goldcrest(["--disconnect"], timeout=12.0, data_dir=data_dir)
         for _ in range(12):
             time.sleep(0.5)
-            chk_rc, chk_out, chk_err = run_goldcrest(["--bluetit-status"], timeout=4.0)
+            chk_rc, chk_out, chk_err = run_goldcrest(["--bluetit-status"], timeout=4.0, data_dir=data_dir)
             if chk_rc == 0 and not bluetit_has_session(chk_out + "\n" + chk_err):
                 break
 
@@ -784,7 +818,7 @@ def cmd_connect(args: argparse.Namespace) -> Dict[str, Any]:
     if key:
         gc_args += ["--air-key", key]
 
-    rc, out, err = run_goldcrest(gc_args, timeout=20.0)
+    rc, out, err = run_goldcrest(gc_args, timeout=20.0, data_dir=data_dir)
     combined_low = (out + "\n" + err).lower()
     if rc != 0 or "error:" in combined_low:
         return {
@@ -799,9 +833,14 @@ def cmd_connect(args: argparse.Namespace) -> Dict[str, Any]:
     }
 
 
-def cmd_simple_goldcrest(flag: str, label: str, extra: Optional[List[str]] = None) -> Dict[str, Any]:
+def cmd_simple_goldcrest(
+    flag: str,
+    label: str,
+    extra: Optional[List[str]] = None,
+    data_dir: Optional[str] = None,
+) -> Dict[str, Any]:
     gc_args = [flag] + (extra or [])
-    rc, out, err = run_goldcrest(gc_args, timeout=15.0)
+    rc, out, err = run_goldcrest(gc_args, timeout=15.0, data_dir=data_dir)
     combined_low = (out + "\n" + err).lower()
     if rc != 0 or "error:" in combined_low:
         return {
@@ -811,7 +850,7 @@ def cmd_simple_goldcrest(flag: str, label: str, extra: Optional[List[str]] = Non
     return {"ok": True}
 
 
-def cmd_service(action: str) -> Dict[str, Any]:
+def cmd_service(action: str, data_dir: Optional[str] = None) -> Dict[str, Any]:
     if action not in ("restart", "start", "stop"):
         return {"ok": False, "error": f"Unsupported service action: {action}"}
     rc, out, err = run_cmd(["pkexec", "systemctl", action, "bluetit.service"], timeout=95.0)
@@ -824,7 +863,7 @@ def cmd_service(action: str) -> Dict[str, Any]:
     if action in ("restart", "start"):
         for _ in range(8):
             time.sleep(0.5)
-            chk_rc, chk_out, chk_err = run_goldcrest(["--bluetit-status"], timeout=2.5)
+            chk_rc, chk_out, chk_err = run_goldcrest(["--bluetit-status"], timeout=2.5, data_dir=data_dir)
             if chk_rc == 0 and "org.airvpn.server is not available" not in (chk_out + chk_err):
                 break
     return {"ok": True, "action": action}
@@ -867,19 +906,19 @@ def main() -> int:
     elif args.subcmd == "connect":
         out = cmd_connect(args)
     elif args.subcmd == "disconnect":
-        out = cmd_simple_goldcrest("--disconnect", "Disconnect")
+        out = cmd_simple_goldcrest("--disconnect", "Disconnect", data_dir=data_dir)
     elif args.subcmd == "pause":
-        out = cmd_simple_goldcrest("--pause", "Pause")
+        out = cmd_simple_goldcrest("--pause", "Pause", data_dir=data_dir)
     elif args.subcmd == "resume":
-        out = cmd_simple_goldcrest("--resume", "Resume")
+        out = cmd_simple_goldcrest("--resume", "Resume", data_dir=data_dir)
     elif args.subcmd == "reconnect":
-        out = cmd_simple_goldcrest("--reconnect", "Reconnect")
+        out = cmd_simple_goldcrest("--reconnect", "Reconnect", data_dir=data_dir)
     elif args.subcmd == "recover":
-        out = cmd_simple_goldcrest("--recover-network", "Network recovery")
+        out = cmd_simple_goldcrest("--recover-network", "Network recovery", data_dir=data_dir)
     elif args.subcmd == "netlock":
-        out = cmd_simple_goldcrest("--network-lock", "Network Lock", [args.mode])
+        out = cmd_simple_goldcrest("--network-lock", "Network Lock", [args.mode], data_dir=data_dir)
     elif args.subcmd == "service":
-        out = cmd_service(args.action)
+        out = cmd_service(args.action, data_dir=data_dir)
     else:
         out = {"ok": False, "error": f"Unknown command {args.subcmd}"}
 

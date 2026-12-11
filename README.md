@@ -1,6 +1,6 @@
 # AirVPN Bluetit — Noctalia Goldcrest Plugin
 
-A native [Noctalia v5](https://github.com/noctalia-shell/noctalia) plugin (`plugin_api = 47`) for controlling **AirVPN Suite (Bluetit + Goldcrest)** from within the desktop environment. Monitor live tunnel throughput, pick AirVPN servers or countries, pin favorites, toggle standalone Network Lock, and restart `bluetit.service` — all without leaving Noctalia.
+A native [Noctalia v5.7](https://github.com/noctalia-shell/noctalia) plugin (`plugin_api = 60`) for controlling **AirVPN Suite (Bluetit + Goldcrest)** from within the desktop environment. Monitor live tunnel throughput and server ping, pick AirVPN servers or countries, pin favorites, toggle standalone Network Lock, and manage `bluetit.service` — all without leaving Noctalia.
 
 <!-- PROJECT LOGO -->
 <!-- ABOUT THE PROJECT -->
@@ -11,7 +11,7 @@ A native [Noctalia v5](https://github.com/noctalia-shell/noctalia) plugin (`plug
 
 | Surface | Description |
 |---|---|
-| **Bar Widget** (`SoM/airvpn-bluetit:bar`) | Horizontal / vertical-aware status readout showing a shield icon, active server + ISO country code, live download/upload rates, hover tooltips, left-click to open the control panel, and middle-click for quick toggle. |
+| **Bar Widget** (`SoM/airvpn-bluetit:bar`) | Horizontal / vertical-aware status readout showing a shield icon, active server + ISO country code, live download/upload rates, structured two-column hover tooltips, left-click to open the control panel, and middle-click for quick toggle. |
 | **Control Panel** (`SoM/airvpn-bluetit:panel`) | Hero telemetry card with dual-series throughput graph, WireGuard / OpenVPN protocol switcher, Quick Connect / Pause / Resume / Reconnect / Disconnect buttons, standalone Network Lock controls, and searchable/sortable Servers, Countries, Favorites, and Daemon tabs. |
 | **Control Center Shortcut** (`SoM/airvpn-bluetit:shortcut`) | Quick tile that illuminates with the active server & country code when connected. |
 | **Desktop Widget** (`SoM/airvpn-bluetit:desktop`) | Adaptive aspect-ratio desktop tile showing live status, a throughput graph, and one-click pinned favorites. |
@@ -108,10 +108,10 @@ noctalia msg plugin SoM/airvpn-bluetit:service all restart-service
 | Field | Value |
 |---|---|
 | **Plugin ID** | `SoM/airvpn-bluetit` |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Author** | SoM |
 | **License** | MIT |
-| **Plugin API** | 47 (Noctalia v5) |
+| **Plugin API** | 60 (Noctalia v5.7) |
 | **Tags** | vpn, airvpn, bluetit, wireguard, openvpn, network, security |
 | **Dependencies** | goldcrest, bluetit, python3, systemctl, pkexec |
 

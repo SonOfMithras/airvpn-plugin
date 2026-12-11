@@ -64,6 +64,9 @@ local function buildTooltip(vis)
         if snap.conn_time and snap.conn_time ~= "" then
             table.insert(rows, { tr("ui.conn_time"), snap.conn_time })
         end
+        if snap.ping_ms and tonumber(snap.ping_ms) and tonumber(snap.ping_ms) > 0 then
+            table.insert(rows, { tr("ui.ping"), tostring(snap.ping_ms) .. " ms" })
+        end
     end
 
     local nl = snap.network_lock or "off"

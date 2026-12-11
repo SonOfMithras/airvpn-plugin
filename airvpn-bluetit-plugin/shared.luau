@@ -126,8 +126,25 @@ end
 
 function M.truncate(s, n)
     s = tostring(s or "")
-    if not n or n <= 0 or #s <= n then return s end
+    if not n or n <= 0 then return s end
+    local okLen, charLen = pcall(utf8.len, s)
+    if okLen and charLen then
+        if charLen <= n then return s end
+        local cutByte = utf8.offset(s, n)
+        if cutByte then
+            return string.sub(s, 1, cutByte - 1) .. "…"
+        end
+    end
+    if #s <= n then return s end
     return string.sub(s, 1, n - 1) .. "…"
+end
+
+function M.formatAgo(samplesAgo, intervalMs)
+    local totalSec = math.max(0, math.floor(samplesAgo * ((tonumber(intervalMs) or 3000) / 1000.0) + 0.5))
+    if totalSec < 60 then
+        return noctalia.tr("ui.ago_sec", { sec = totalSec })
+    end
+    return noctalia.tr("ui.ago_min_sec", { min = math.floor(totalSec / 60), sec = totalSec % 60 })
 end
 
 -- ── Visual Semantics ─────────────────────────────────────────────────────────
