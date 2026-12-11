@@ -1,0 +1,12 @@
+[[plugin]]
+id           = "SoM/airvpn-bluetit"
+name         = "AirVPN Bluetit"
+version      = "1.0.0"
+author       = "SoM"
+license      = "MIT"
+icon         = "shield-lock"
+description  = "Control AirVPN Bluetit connections, pick servers and countries, manage Network Lock, and restart the Bluetit daemon."
+deprecated   = false
+plugin_api   = 47
+tags         = ["vpn", "airvpn", "bluetit", "wireguard", "openvpn", "network", "security"]
+dependencies = ["goldcrest", "bluetit", "python3", "systemctl", "pkexec"]
