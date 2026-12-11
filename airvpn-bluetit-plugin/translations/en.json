@@ -1,0 +1,153 @@
+{
+  "plugin_description": "Control AirVPN Bluetit connections, pick servers and countries, manage Network Lock, and restart the Bluetit daemon.",
+  "plugin_name": "AirVPN Bluetit",
+  "settings": {
+    "air_key": {
+      "description": "Optional AirVPN device profile / key name from your AirVPN Client Area (case-sensitive). Leave empty for default key.",
+      "label": "AirVPN device key"
+    },
+    "air_password": {
+      "description": "Stored in Noctalia's secret store. Leave empty to fall back to ~/.config/goldcrest.rc.",
+      "label": "AirVPN password"
+    },
+    "air_user": {
+      "description": "AirVPN account username for server and country connections. Leave empty to fall back to ~/.config/goldcrest.rc.",
+      "label": "AirVPN username"
+    },
+    "bar_display": {
+      "description": "How much detail to display on the status bar widget.",
+      "icon": "Icon only",
+      "label": "Bar display mode",
+      "server": "Icon and server / status",
+      "server_rates": "Icon, server, and live rates"
+    },
+    "bar_show_country": {
+      "description": "Append the 2-letter country ISO code or location next to the connected server name.",
+      "label": "Show country on bar"
+    },
+    "default_vpn_type": {
+      "description": "Default tunnel protocol when initiating a new AirVPN connection.",
+      "label": "Default VPN protocol",
+      "openvpn": "OpenVPN",
+      "wireguard": "WireGuard"
+    },
+    "desktop_show_graph": {
+      "description": "Plot live download and upload throughput over the last 60 samples.",
+      "label": "Show throughput graph"
+    },
+    "desktop_show_quick_targets": {
+      "description": "Show pinned favorite servers/countries and one-click connect actions on the desktop tile.",
+      "label": "Show favorites & quick connect"
+    },
+    "desktop_title": {
+      "description": "Heading displayed on the desktop widget tile. Leave empty to hide the header.",
+      "label": "Tile title"
+    },
+    "interval_ms": {
+      "description": "How often Bluetit service status and live VPN throughput statistics are polled.",
+      "label": "Refresh interval (ms)"
+    },
+    "network_lock_default": {
+      "default": "Bluetit / Goldcrest default",
+      "description": "Firewall Network Lock policy passed when starting an AirVPN connection.",
+      "label": "Connection Network Lock",
+      "noprivate": "Strict (block private LAN too)",
+      "off": "Off",
+      "on": "On (allow private LAN)"
+    },
+    "notify_events": {
+      "description": "Show desktop notifications when VPN connections, disconnections, or Bluetit service actions occur.",
+      "label": "Desktop notifications"
+    }
+  },
+  "ui": {
+    "action_connect": "Connect",
+    "action_connected": "Connected",
+    "action_disconnect": "Disconnect",
+    "action_pause": "Pause",
+    "action_quick_connect": "Quick Connect",
+    "action_reconnect": "Reconnect",
+    "action_recover_net": "Recover Network",
+    "action_refresh_catalog": "Refresh server list",
+    "action_restart_bluetit": "Restart Bluetit",
+    "action_resume": "Resume",
+    "action_start_bluetit": "Start Bluetit",
+    "action_stop_bluetit": "Stop Bluetit",
+    "bandwidth": "Bandwidth",
+    "bluetit_daemon": "Bluetit Daemon",
+    "catalog_countries_count": "{count} countries",
+    "catalog_empty": "No matching servers found. Click refresh once Bluetit is ready.",
+    "catalog_loading": "Fetching AirVPN servers from Bluetit manifest…",
+    "catalog_servers_count": "{count} servers",
+    "cipher": "Cipher",
+    "click_again_confirm": "Click again to confirm",
+    "close_panel": "Close panel",
+    "col_country": "Country",
+    "col_load": "Load",
+    "col_location": "Location",
+    "col_max_bw": "Max",
+    "col_score": "Score",
+    "col_server": "Server",
+    "col_servers": "Servers",
+    "col_users": "Users",
+    "confirm_recover_tooltip": "Click again within 4s to restore firewall/DNS after an unclean exit",
+    "confirm_restart_tooltip": "Click again within 4s to restart bluetit.service (terminates active VPN)",
+    "confirm_stop_tooltip": "Click again within 4s to stop bluetit.service",
+    "conn_time": "Uptime",
+    "copy_ip": "Copy server IP",
+    "copy_server": "Copy server name",
+    "creds_missing_body": "Configure your AirVPN username & password in Plugin Settings (or ~/.config/goldcrest.rc) to start new connections.",
+    "creds_missing_title": "Credentials Required for New Connections",
+    "creds_open_settings": "Open Settings",
+    "daemon_ready": "Daemon Ready",
+    "daemon_restarting": "Restarting…",
+    "daemon_stopped": "Service Stopped",
+    "daemon_stopped_body": "bluetit.service is not running. Start or restart the daemon to manage AirVPN tunnels.",
+    "daemon_unresponsive": "D-Bus Unresponsive",
+    "daemon_waiting_body": "bluetit.service started before your network gateway was ready and hasn't opened its D-Bus interface yet. Restart Bluetit to recover immediately.",
+    "daemon_waiting_title": "Bluetit Stuck Waiting for Network Gateway",
+    "download": "Down",
+    "endpoint": "Endpoint",
+    "favorite_add": "Pin to favorites",
+    "favorite_remove": "Unpin favorite",
+    "filter_countries": "Search country or ISO code…",
+    "filter_servers": "Search server, country, or city…",
+    "load": "Load",
+    "netlock": "Network Lock",
+    "netlock_locked_connected": "Disconnect VPN first to toggle standalone Network Lock",
+    "netlock_noprivate": "Strict",
+    "netlock_off": "Off",
+    "netlock_on": "On",
+    "netlock_persistent": "Persistent",
+    "notify_connected": "Connected to {target}",
+    "notify_disconnected": "VPN session disconnected",
+    "notify_netlock": "Network Lock set to {mode}",
+    "notify_restarted": "Bluetit daemon restarted",
+    "open_settings": "Plugin settings",
+    "ping": "Ping",
+    "protocol": "Protocol",
+    "pushed_dns": "DNS",
+    "quick_best": "Best Automatic Server",
+    "quick_connect_sub": "Let Bluetit select the lowest-latency AirVPN server automatically.",
+    "rates": "Throughput",
+    "sort_bw": "Bandwidth",
+    "sort_load": "Load",
+    "sort_name": "Name",
+    "sort_score": "Score",
+    "state_connected": "Connected",
+    "state_connecting": "Connecting…",
+    "state_disconnected": "Disconnected",
+    "state_disconnecting": "Disconnecting…",
+    "state_paused": "Paused",
+    "state_service_down": "Service Down",
+    "state_waiting_net": "Gateway Wait",
+    "tab_countries": "Countries",
+    "tab_favorites": "Favorites",
+    "tab_service": "Daemon",
+    "tab_servers": "Servers",
+    "transferred": "Session Traffic",
+    "upload": "Up",
+    "users": "Users",
+    "waiting_data": "Waiting for AirVPN Bluetit service…"
+  }
+}

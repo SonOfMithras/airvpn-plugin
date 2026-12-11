@@ -1,0 +1,142 @@
+id           = "SoM/airvpn-bluetit"
+name         = "AirVPN Bluetit"
+version      = "1.0.0"
+plugin_api   = 47
+author       = "SoM"
+license      = "MIT"
+icon         = "shield-lock"
+description  = "Control AirVPN Bluetit connections, pick servers and countries, manage Network Lock, and restart the Bluetit daemon."
+tags         = ["vpn", "airvpn", "bluetit", "wireguard", "openvpn", "network", "security"]
+dependencies = ["goldcrest", "bluetit", "python3", "systemctl", "pkexec"]
+
+# ── Plugin-level settings (shared by every entry) ────────────────────────────
+
+[[setting]]
+key             = "interval_ms"
+type            = "int"
+label_key       = "settings.interval_ms.label"
+description_key = "settings.interval_ms.description"
+default         = 3000
+min             = 1000
+max             = 30000
+step            = 500
+
+[[setting]]
+key             = "air_user"
+type            = "string"
+label_key       = "settings.air_user.label"
+description_key = "settings.air_user.description"
+default         = ""
+
+[[setting]]
+key             = "air_password"
+type            = "string"
+secret          = true
+label_key       = "settings.air_password.label"
+description_key = "settings.air_password.description"
+default         = ""
+
+[[setting]]
+key             = "air_key"
+type            = "string"
+label_key       = "settings.air_key.label"
+description_key = "settings.air_key.description"
+default         = ""
+
+[[setting]]
+key             = "default_vpn_type"
+type            = "select"
+label_key       = "settings.default_vpn_type.label"
+description_key = "settings.default_vpn_type.description"
+default         = "wireguard"
+options = [
+  { value = "wireguard", label_key = "settings.default_vpn_type.wireguard" },
+  { value = "openvpn",   label_key = "settings.default_vpn_type.openvpn" },
+]
+
+[[setting]]
+key             = "network_lock_default"
+type            = "select"
+label_key       = "settings.network_lock_default.label"
+description_key = "settings.network_lock_default.description"
+default         = "default"
+options = [
+  { value = "default",   label_key = "settings.network_lock_default.default" },
+  { value = "on",        label_key = "settings.network_lock_default.on" },
+  { value = "noprivate", label_key = "settings.network_lock_default.noprivate" },
+  { value = "off",       label_key = "settings.network_lock_default.off" },
+]
+
+[[setting]]
+key             = "notify_events"
+type            = "bool"
+label_key       = "settings.notify_events.label"
+description_key = "settings.notify_events.description"
+default         = true
+
+# ── Entries ──────────────────────────────────────────────────────────────────
+
+[[service]]
+id    = "service"
+entry = "service.luau"
+
+[[widget]]
+id    = "bar"
+entry = "bar_widget.luau"
+
+  [[widget.setting]]
+  key             = "bar_display"
+  type            = "select"
+  label_key       = "settings.bar_display.label"
+  description_key = "settings.bar_display.description"
+  default         = "server_rates"
+  options = [
+    { value = "server_rates", label_key = "settings.bar_display.server_rates" },
+    { value = "server",       label_key = "settings.bar_display.server" },
+    { value = "icon",         label_key = "settings.bar_display.icon" },
+  ]
+
+  [[widget.setting]]
+  key             = "bar_show_country"
+  type            = "bool"
+  label_key       = "settings.bar_show_country.label"
+  description_key = "settings.bar_show_country.description"
+  default         = true
+
+[[panel]]
+id              = "panel"
+entry           = "panel.luau"
+width           = 860
+height          = 740
+placement       = "attached"
+position        = "auto"
+open_near_click = true
+
+[[shortcut]]
+id    = "shortcut"
+entry = "shortcut.luau"
+
+[[desktop_widget]]
+id    = "desktop"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key             = "desktop_title"
+  type            = "string"
+  label_key       = "settings.desktop_title.label"
+  description_key = "settings.desktop_title.description"
+  default         = "AirVPN"
+
+  [[desktop_widget.setting]]
+  key             = "desktop_show_graph"
+  type            = "bool"
+  label_key       = "settings.desktop_show_graph.label"
+  description_key = "settings.desktop_show_graph.description"
+  default         = true
+
+  [[desktop_widget.setting]]
+  key             = "desktop_show_quick_targets"
+  type            = "bool"
+  label_key       = "settings.desktop_show_quick_targets.label"
+  description_key = "settings.desktop_show_quick_targets.description"
+  default         = true
